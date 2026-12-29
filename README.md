@@ -8,11 +8,11 @@
 
 | Platform | Availability |
 | --- | --- |
-| Windows 0.5.1 | Setup upload pending · MSI and portable ZIP planned |
+| Windows 0.5.1 | [Check Windows downloads](https://walia.run/downloads) · Setup (recommended), MSI or portable ZIP |
 | macOS | Coming soon |
 | Linux | Coming soon |
 
-Check [Releases](https://github.com/MEdaHad/walia-releases/releases) for published builds. The public automatic update service is still offline.
+**[Open GitHub Releases](https://github.com/MEdaHad/walia-releases/releases)** and look under **Assets**. If a file is missing, it hasn’t been published yet. Compare its SHA-256 with the value on [walia.run/downloads](https://walia.run/downloads) before opening it. Use manual downloads while the public update service is offline.
 
 ![Walia’s Chief view showing a plan in progress](https://walia.run/media/screenshots/windows/chief-plan-running-light.webp)
 
