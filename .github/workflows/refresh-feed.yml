@@ -1,0 +1,58 @@
+# For the release-only repository. It never runs in the source repository, where it lies below scripts/release-repository.
+# `release.ps1 host` puts it there, with copies of update-feed.cjs and update-source.json; both are public knowledge.
+# Its secrets are the freshness key and its passphrase, in the environment "feed", which only the default branch
+# may use. That key can say that a version is still the current one. It cannot sign a version. While the key is being
+# changed there are two more, for the next key.
+#
+# It repeats what the feed says and nothing else: a feed that is not signed by this key, or that has already run out,
+# ends the job. Then a person does it (scripts/release.ps1 refresh).
+name: Keep the update feed fresh
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency: feed
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    environment: feed
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Say anew what is current, and only when every package is still the signed one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WALIA_UPDATE_KEY: ${{ secrets.WALIA_FRESHNESS_KEY }}
+          WALIA_UPDATE_PASSPHRASE: ${{ secrets.WALIA_FRESHNESS_PASSPHRASE }}
+          WALIA_UPDATE_NEXT_KEY: ${{ secrets.WALIA_NEXT_FRESHNESS_KEY }}
+          WALIA_UPDATE_NEXT_PASSPHRASE: ${{ secrets.WALIA_NEXT_FRESHNESS_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          address=$(node -p 'require("./update-source.json").feed')
+          node update-feed.cjs fetch "$address" tree --source update-source.json
+          node update-feed.cjs refresh tree --source update-source.json
+          node update-feed.cjs unchanged "$address" tree
+          # An upload replaces the files one by one. It is tried until all of them are there.
+          for pause in 5 20 60 120 0; do
+            gh release upload feed tree/feed/*.json --clobber && break
+            [ "$pause" != 0 ]
+            sleep "$pause"
+          done
+          for pause in 5 15 30 60 0; do
+            node update-feed.cjs check "$address" --like tree --source update-source.json && break
+            [ "$pause" != 0 ]
+            sleep "$pause"
+          done
+      # GitHub stops the schedule of a repository in which nothing happened for 60 days, and says so only by mail.
+      - name: Keep the schedule on
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh api --method PUT "repos/$GH_REPO/actions/workflows/refresh-feed.yml/enable"
