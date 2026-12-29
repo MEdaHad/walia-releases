@@ -12,7 +12,7 @@
 | macOS | Coming soon |
 | Linux | Coming soon |
 
-**[Open GitHub Releases](https://github.com/MEdaHad/walia-releases/releases)** and look under **Assets**. If a file is missing, it hasn’t been published yet. Compare its SHA-256 with the value on [walia.run/downloads](https://walia.run/downloads) before opening it. Use manual downloads while the public update service is offline.
+**[Open GitHub Releases](https://github.com/MEdaHad/walia-releases/releases)** and look under **Assets**. If a file is missing, it hasn’t been published yet. Compare its SHA-256 with the value on [walia.run/downloads](https://walia.run/downloads) before opening it. Walia 0.5.1 and later for Windows checks for updates by itself and installs one only when you choose to. From an earlier version, install 0.5.1 manually once.
 
 ![Walia’s Chief view showing a plan in progress](https://walia.run/media/screenshots/windows/chief-plan-running-light.webp)
 
