@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "site",
+  "redirects": [
+    { "source": "/feed/:file([a-z0-9_.-]+)", "destination": "https://github.com/MEdaHad/walia-releases/releases/download/feed/:file", "permanent": false },
+    { "source": "/:tag(v\\d+\\.\\d+\\.\\d+)/:file([A-Za-z0-9_.-]+)", "destination": "https://github.com/MEdaHad/walia-releases/releases/download/:tag/:file", "permanent": false }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Content-Security-Policy", "value": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
+      ]
+    }
+  ]
+}
