@@ -32,23 +32,33 @@ jobs:
           WALIA_UPDATE_PASSPHRASE: ${{ secrets.WALIA_FRESHNESS_PASSPHRASE }}
           WALIA_UPDATE_NEXT_KEY: ${{ secrets.WALIA_NEXT_FRESHNESS_KEY }}
           WALIA_UPDATE_NEXT_PASSPHRASE: ${{ secrets.WALIA_NEXT_FRESHNESS_PASSPHRASE }}
+          WALIA_MAC_FEED: ${{ vars.WALIA_MAC_FEED }}
         run: |
           set -euo pipefail
           address=$(node -p 'require("./update-source.json").feed')
-          node update-feed.cjs fetch "$address" tree --source update-source.json
-          node update-feed.cjs refresh tree --source update-source.json
-          node update-feed.cjs unchanged "$address" tree
-          # An upload replaces the files one by one. It is tried until all of them are there.
-          for pause in 5 20 60 120 0; do
-            gh release upload feed tree/feed/*.json --clobber && break
-            [ "$pause" != 0 ]
-            sleep "$pause"
-          done
-          for pause in 5 15 30 60 0; do
-            node update-feed.cjs check "$address" --like tree --source update-source.json && break
-            [ "$pause" != 0 ]
-            sleep "$pause"
-          done
+          refresh_platform() {
+            local tree="$1"
+            shift
+            node update-feed.cjs fetch "$address" "$tree" --source update-source.json "$@"
+            node update-feed.cjs refresh "$tree" --source update-source.json "$@"
+            node update-feed.cjs unchanged "$address" "$tree" "$@"
+            # An upload replaces the files one by one. It is tried until all of them are there.
+            for pause in 5 20 60 120 0; do
+              gh release upload feed "$tree"/feed/*.json --clobber && break
+              [ "$pause" != 0 ]
+              sleep "$pause"
+            done
+            for pause in 5 15 30 60 0; do
+              node update-feed.cjs check "$address" --like "$tree" --source update-source.json "$@" && break
+              [ "$pause" != 0 ]
+              sleep "$pause"
+            done
+          }
+          refresh_platform tree
+          # The owner sets this variable of the repository once the Mac is offered its first version.
+          if [[ "$WALIA_MAC_FEED" == enabled ]]; then
+            refresh_platform mac-tree --platform macos-universal
+          fi
       # GitHub stops the schedule of a repository in which nothing happened for 60 days, and says so only by mail.
       - name: Keep the schedule on
         if: always()
