@@ -1,0 +1,57 @@
+name: Build and test the Walia 0.7.0 Mac installer
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mac-070-installer.yml']
+permissions:
+  contents: write
+jobs:
+  package:
+    if: github.repository == 'MEdaHad/walia-releases' && github.event.before == '4665e66118d2d716e832272208578d3383e883f4'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Wrap the verified universal app in a script-free Apple installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 3 'https://github.com/MEdaHad/walia-releases/releases/download/v0.7.0/Walia-0.7.0-macOS-universal.zip' -o mac.zip
+          echo '17d0899de2a085db84984ca057021c241c241199cb0872bc6efbaeed071c1d84  mac.zip' | shasum -a 256 -c -
+          mkdir root
+          ditto -x -k mac.zip root
+          app=root/Walia.app
+          test "$(ls -A root)" = Walia.app
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = run.walia.desktop
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 0.7.0
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Walia"
+          pkgbuild --analyze --root root components.plist
+          /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" components.plist
+          /usr/libexec/PlistBuddy -c "Set :0:BundleOverwriteAction upgrade" components.plist
+          pkgbuild --root root --component-plist components.plist --identifier run.walia.desktop.pkg --version 0.7.0 --install-location /Applications Walia-0.7.0-macOS-universal.pkg
+      - name: Check a clean install and reinstall on the disposable Mac
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e /Applications/Walia.app
+          for trial in first second; do
+            sudo installer -pkg Walia-0.7.0-macOS-universal.pkg -target /
+            diff -qr root/Walia.app /Applications/Walia.app
+            codesign --verify --deep --strict --verbose=2 /Applications/Walia.app
+            test -x /Applications/Walia.app/Contents/MacOS/Walia
+            test -x /Applications/Walia.app/Contents/MacOS/walia-stt
+            pkgutil --pkg-info run.walia.desktop.pkg
+          done
+      - name: Attach only the new installer to the existing preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: MEdaHad/walia-releases
+        run: |
+          set -euo pipefail
+          pkg=Walia-0.7.0-macOS-universal.pkg
+          api=repos/MEdaHad/walia-releases/releases/504473009
+          gh api "$api" | jq -e '.tag_name=="v0.7.0" and .prerelease and (.draft|not) and any(.assets[]; .name=="Walia-0.7.0-macOS-universal.zip" and .digest=="sha256:17d0899de2a085db84984ca057021c241c241199cb0872bc6efbaeed071c1d84")' >/dev/null
+          shasum -a 256 "$pkg"
+          gh release upload v0.7.0 "$pkg"
+          curl -fsSL --retry 3 "https://github.com/MEdaHad/walia-releases/releases/download/v0.7.0/$pkg" -o public.pkg
+          cmp "$pkg" public.pkg
