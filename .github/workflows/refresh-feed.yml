@@ -33,6 +33,7 @@ jobs:
           WALIA_UPDATE_NEXT_KEY: ${{ secrets.WALIA_NEXT_FRESHNESS_KEY }}
           WALIA_UPDATE_NEXT_PASSPHRASE: ${{ secrets.WALIA_NEXT_FRESHNESS_PASSPHRASE }}
           WALIA_MAC_FEED: ${{ vars.WALIA_MAC_FEED }}
+          WALIA_LINUX_FEED: ${{ vars.WALIA_LINUX_FEED }}
         run: |
           set -euo pipefail
           address=$(node -p 'require("./update-source.json").feed')
@@ -58,6 +59,9 @@ jobs:
           # The owner sets this variable of the repository once the Mac is offered its first version.
           if [[ "$WALIA_MAC_FEED" == enabled ]]; then
             refresh_platform mac-tree --platform macos-universal
+          fi
+          if [[ "$WALIA_LINUX_FEED" == enabled ]]; then
+            refresh_platform linux-tree --platform linux-x86_64
           fi
       # GitHub stops the schedule of a repository in which nothing happened for 60 days, and says so only by mail.
       - name: Keep the schedule on

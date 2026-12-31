@@ -4,7 +4,7 @@
 // tree this tool keeps is the tree a server hands out, file by file:
 //   feed/<channel>-<platform>.json          which version is current on a channel, for at most seven days
 //   v<version>/release-<platform>.json      what that version is, signed once, by hand
-//   v<version>/<package>                    Setup, the MSI, the portable ZIP; the app of a Mac as a ZIP
+//   v<version>/<package>                    Setup, the MSI, the portable ZIP; the app of a Mac as a ZIP; the DEB for Ubuntu
 //
 //   node scripts/update-feed.cjs keys [<new folder>] [--second <another place>]
 //   node scripts/update-feed.cjs key <release|freshness> <new key file>
@@ -30,9 +30,9 @@
 //
 // leads-to   asks whether an address of our own (https://updates.walia.run/) sends Walia to the files of that repository.
 //
-// --platform macos-universal is for release, point, offer, refresh, check, fetch and unchanged of the Mac. Without it
-// they are about Windows (windows-x86_64). Each platform has its own statements, versions and packages, and nothing
-// that is done for one of them reads or writes a file of the other.
+// --platform macos-universal is for release, point, offer, refresh, check, fetch and unchanged of the Mac, and
+// --platform linux-x86_64 for those of Ubuntu. Without it they are about Windows (windows-x86_64). Each platform has
+// its own statements, versions and packages, and nothing that is done for one of them reads or writes a file of another.
 //
 // --key can be given more than once: every statement is then signed with each of the keys (docs/WINDOWS-UPDATES.md,
 // "Changing a key"). A key file is encrypted with a passphrase that is asked for. A job without a person has the
@@ -64,10 +64,28 @@ const WINDOWS = [
 /** The Mac has one package, the app for every Mac, as scripts/package-mac.sh packs it. */
 const MAC = "macos-universal";
 const macName = v => `Walia-${v}-macOS-universal.zip`;
+/** Ubuntu has one package, as scripts/build-linux.sh makes it. */
+const LINUX = "linux-x86_64";
+const debName = v => `Walia_${v}_amd64.deb`;
 function products(platform, version) {
   if (platform === "windows-x86_64") return WINDOWS;
   if (platform === MAC) return [["app", macName(version), macName, "504b0304"]];
+  if (platform === LINUX) return [["deb", debName(version), debName, "213c617263683e0a"]];
   refuse("There are no updates for that platform.");
+}
+
+// Only the release machine inspects control fields. The daily refresh
+// verifies the signed bytes and needs no native package tools.
+function debSize(file, version) {
+  const field = name => {
+    const result = spawnSync("dpkg-deb", ["--field", path.resolve(file), name], { encoding: "utf8" });
+    if (result.status !== 0) refuse("Cannot read the Ubuntu package metadata.");
+    return result.stdout.trim();
+  };
+  const size = Number(field("Installed-Size")) * 1024;
+  if (field("Package") !== "walia" || field("Architecture") !== "amd64" || field("Version") !== version ||
+      !Number.isSafeInteger(size) || size <= 0 || size > 4 * 1024 ** 3) refuse("Wrong Ubuntu package, architecture, version or installed size.");
+  return size;
 }
 
 class Refused extends Error {}
@@ -294,12 +312,13 @@ function addRelease(tree, folder, { key, source, version, channels, notes, schem
   if (!isVersion(version)) refuse("A version is three numbers, such as 0.5.1.");
   const place = path.join(tree, `v${version}`);
   const before = fs.existsSync(path.join(tree, releaseFile(version, platform))) ? JSON.parse(readRelease(tree, version, platform, source).release) : null;
-  const list = products(platform, version), mac = platform === MAC;
+  const list = products(platform, version), mac = platform === MAC, linux = platform === LINUX;
+  if (linux && minSystem !== 0) refuse("A DEB cannot require a Windows build.");
   if (mac && !(minSystem >= 1100 && minSystem < 10000)) refuse("The oldest macOS is written as 1200 for 12.0.");
   const missing = list.filter(([, name]) => !fs.existsSync(path.join(folder, name)));
   if (missing.length) refuse(`The packed release is incomplete: ${missing.map(m => m[1]).join(", ")} is not there.`);
   const sums = new Map(fs.readFileSync(path.join(folder, mac ? `${macName(version)}.sha256` : "SHA256SUMS.txt"), "utf8").split(/\r?\n/).map(l => /^([0-9a-f]{64})  (.+)$/.exec(l)).filter(Boolean).map(m => [m[2], m[1]]));
-  const unpacked = unpackedSize(path.join(folder, mac ? macName(version) : "Walia Portable.zip"));
+  const unpacked = linux ? debSize(path.join(folder, debName(version)), version) : unpackedSize(path.join(folder, mac ? macName(version) : "Walia Portable.zip"));
   fs.mkdirSync(place, { recursive: true });
   const packages = list.map(([kind, name, called]) => {
     const from = path.join(folder, name), to = path.join(place, called(version));
@@ -315,7 +334,7 @@ function addRelease(tree, folder, { key, source, version, channels, notes, schem
     if (release !== JSON.stringify(before)) refuse(`Walia ${version} is already released in this tree. A change needs a new version number.`);
     return before;
   }
-  writeWhole(path.join(place, mac ? "SHA256SUMS-macos.txt" : "SHA256SUMS.txt"), packages.map(p => `${p.sha256}  ${path.posix.basename(p.file)}\n`).join(""));
+  writeWhole(path.join(place, mac ? "SHA256SUMS-macos.txt" : linux ? "SHA256SUMS-linux.txt" : "SHA256SUMS.txt"), packages.map(p => `${p.sha256}  ${path.posix.basename(p.file)}\n`).join(""));
   writeWhole(path.join(tree, releaseFile(version, platform)), JSON.stringify({ release, releaseSignatures: sign(key, RELEASE, release) }, null, 1) + "\n");
   return JSON.parse(release);
 }
@@ -345,6 +364,8 @@ function head(file) {
 }
 
 function checkPackages(release, look) {
+  if (release.platform === LINUX && (release.packages.length !== 1 ||
+      release.packages[0].file !== `v${release.version}/${debName(release.version)}`)) refuse("Unexpected Linux package.");
   for (const [kind, , , start] of products(release.platform, release.version)) {
     const p = release.packages.find(x => x.kind === kind);
     if (!p) refuse(`Walia ${release.version} has no ${kind} package.`);
@@ -603,7 +624,7 @@ async function main([command, ...rest]) {
   }
   const source = () => readSource(options.source);
   const days = options.days ? Number(options.days) : MOST_DAYS;
-  const platform = options.platform ?? "windows-x86_64", mac = platform === MAC;
+  const platform = options.platform ?? "windows-x86_64", mac = platform === MAC, linux = platform === LINUX;
   products(platform, "0.0.0");
   if (command === "keys") await makeKeys(args[0], options);
   else if (command === "job-key") {
@@ -628,12 +649,12 @@ async function main([command, ...rest]) {
   } else if (command === "release") {
     const [tree, folder] = args;
     const s = source();
-    const config = JSON.parse(fs.readFileSync(path.join(ROOT, mac ? "src-tauri/tauri.macos.conf.json" : "package.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(ROOT, mac ? "src-tauri/tauri.macos.conf.json" : linux ? "src-tauri/tauri.linux.conf.json" : "package.json"), "utf8"));
     const version = options.version ?? config.version;
     const r = addRelease(tree, folder, {
       key: await keysFrom(options, "release", s), source: s, platform, version, channels: (options.channels ?? "stable,beta").split(","),
-      notes: notesFor(fs.readFileSync(options.notes ?? path.join(ROOT, "docs", mac ? "MAC-WHATS-NEW.md" : "WHATS-NEW.md"), "utf8"), version),
-      schema: Number(options.schema), minVersion: options["min-version"] ?? (mac ? "0.7.0" : "0.5.0"), minSystem: Number(options["min-system"] ?? (mac ? 1200 : 17763)),
+      notes: notesFor(fs.readFileSync(options.notes ?? path.join(ROOT, "docs", mac ? "MAC-WHATS-NEW.md" : linux ? "LINUX-WHATS-NEW.md" : "WHATS-NEW.md"), "utf8"), version),
+      schema: Number(options.schema), minVersion: options["min-version"] ?? (mac ? "0.7.0" : "0.5.0"), minSystem: Number(options["min-system"] ?? (mac ? 1200 : linux ? 0 : 17763)),
     });
     console.log(`Signed: Walia ${r.version} for ${r.channels.join(" and ")}. Nobody is offered it yet: "point" does that.`);
   } else if (command === "point") {
