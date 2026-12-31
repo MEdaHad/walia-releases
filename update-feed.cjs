@@ -4,7 +4,7 @@
 // tree this tool keeps is the tree a server hands out, file by file:
 //   feed/<channel>-<platform>.json          which version is current on a channel, for at most seven days
 //   v<version>/release-<platform>.json      what that version is, signed once, by hand
-//   v<version>/<package>                    Setup, the MSI, the portable ZIP
+//   v<version>/<package>                    Setup, the MSI, the portable ZIP; the app of a Mac as a ZIP
 //
 //   node scripts/update-feed.cjs keys [<new folder>] [--second <another place>]
 //   node scripts/update-feed.cjs key <release|freshness> <new key file>
@@ -29,6 +29,10 @@
 //            not with what a folder on one PC believes. unchanged asks right before the upload whether it still is.
 //
 // leads-to   asks whether an address of our own (https://updates.walia.run/) sends Walia to the files of that repository.
+//
+// --platform macos-universal is for release, point, offer, refresh, check, fetch and unchanged of the Mac. Without it
+// they are about Windows (windows-x86_64). Each platform has its own statements, versions and packages, and nothing
+// that is done for one of them reads or writes a file of the other.
 //
 // --key can be given more than once: every statement is then signed with each of the keys (docs/WINDOWS-UPDATES.md,
 // "Changing a key"). A key file is encrypted with a passphrase that is asked for. A job without a person has the
@@ -56,6 +60,15 @@ const WINDOWS = [
   ["msi", "Walia Setup (MSI).msi", v => `Walia-${v}-x64.msi`, "d0cf11e0a1b11ae1"],
   ["portable", "Walia Portable.zip", v => `Walia-${v}-x64-portable.zip`, "504b0304"],
 ];
+
+/** The Mac has one package, the app for every Mac, as scripts/package-mac.sh packs it. */
+const MAC = "macos-universal";
+const macName = v => `Walia-${v}-macOS-universal.zip`;
+function products(platform, version) {
+  if (platform === "windows-x86_64") return WINDOWS;
+  if (platform === MAC) return [["app", macName(version), macName, "504b0304"]];
+  refuse("There are no updates for that platform.");
+}
 
 class Refused extends Error {}
 const refuse = (text) => { throw new Refused(text); };
@@ -281,15 +294,17 @@ function addRelease(tree, folder, { key, source, version, channels, notes, schem
   if (!isVersion(version)) refuse("A version is three numbers, such as 0.5.1.");
   const place = path.join(tree, `v${version}`);
   const before = fs.existsSync(path.join(tree, releaseFile(version, platform))) ? JSON.parse(readRelease(tree, version, platform, source).release) : null;
-  const missing = WINDOWS.filter(([, name]) => !fs.existsSync(path.join(folder, name)));
+  const list = products(platform, version), mac = platform === MAC;
+  if (mac && !(minSystem >= 1100 && minSystem < 10000)) refuse("The oldest macOS is written as 1200 for 12.0.");
+  const missing = list.filter(([, name]) => !fs.existsSync(path.join(folder, name)));
   if (missing.length) refuse(`The packed release is incomplete: ${missing.map(m => m[1]).join(", ")} is not there.`);
-  const sums = new Map(fs.readFileSync(path.join(folder, "SHA256SUMS.txt"), "utf8").split(/\r?\n/).map(l => /^([0-9a-f]{64})  (.+)$/.exec(l)).filter(Boolean).map(m => [m[2], m[1]]));
-  const unpacked = unpackedSize(path.join(folder, "Walia Portable.zip"));
+  const sums = new Map(fs.readFileSync(path.join(folder, mac ? `${macName(version)}.sha256` : "SHA256SUMS.txt"), "utf8").split(/\r?\n/).map(l => /^([0-9a-f]{64})  (.+)$/.exec(l)).filter(Boolean).map(m => [m[2], m[1]]));
+  const unpacked = unpackedSize(path.join(folder, mac ? macName(version) : "Walia Portable.zip"));
   fs.mkdirSync(place, { recursive: true });
-  const packages = WINDOWS.map(([kind, name, called]) => {
+  const packages = list.map(([kind, name, called]) => {
     const from = path.join(folder, name), to = path.join(place, called(version));
     const sum = fileSha(from);
-    if (sums.get(name) !== sum) refuse(`${name} is not the file that SHA256SUMS.txt names.`);
+    if (sums.get(name) !== sum) refuse(`${name} is not the file that ${mac ? "its .sha256 file" : "SHA256SUMS.txt"} names.`);
     if (!before) fs.copyFileSync(from, to);
     else if (!fs.existsSync(to) || fileSha(to) !== sum) refuse(`Walia ${version} is already released in this tree. A change needs a new version number.`);
     if (fileSha(to) !== sum) refuse(`The copy of ${name} differs.`);
@@ -300,7 +315,7 @@ function addRelease(tree, folder, { key, source, version, channels, notes, schem
     if (release !== JSON.stringify(before)) refuse(`Walia ${version} is already released in this tree. A change needs a new version number.`);
     return before;
   }
-  writeWhole(path.join(place, "SHA256SUMS.txt"), packages.map(p => `${p.sha256}  ${path.posix.basename(p.file)}\n`).join(""));
+  writeWhole(path.join(place, mac ? "SHA256SUMS-macos.txt" : "SHA256SUMS.txt"), packages.map(p => `${p.sha256}  ${path.posix.basename(p.file)}\n`).join(""));
   writeWhole(path.join(tree, releaseFile(version, platform)), JSON.stringify({ release, releaseSignatures: sign(key, RELEASE, release) }, null, 1) + "\n");
   return JSON.parse(release);
 }
@@ -330,7 +345,7 @@ function head(file) {
 }
 
 function checkPackages(release, look) {
-  for (const [kind, , , start] of WINDOWS) {
+  for (const [kind, , , start] of products(release.platform, release.version)) {
     const p = release.packages.find(x => x.kind === kind);
     if (!p) refuse(`Walia ${release.version} has no ${kind} package.`);
     const f = look(p.file);
@@ -588,6 +603,8 @@ async function main([command, ...rest]) {
   }
   const source = () => readSource(options.source);
   const days = options.days ? Number(options.days) : MOST_DAYS;
+  const platform = options.platform ?? "windows-x86_64", mac = platform === MAC;
+  products(platform, "0.0.0");
   if (command === "keys") await makeKeys(args[0], options);
   else if (command === "job-key") {
     const [repository] = args;
@@ -611,32 +628,32 @@ async function main([command, ...rest]) {
   } else if (command === "release") {
     const [tree, folder] = args;
     const s = source();
-    const config = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(ROOT, mac ? "src-tauri/tauri.macos.conf.json" : "package.json"), "utf8"));
     const version = options.version ?? config.version;
     const r = addRelease(tree, folder, {
-      key: await keysFrom(options, "release", s), source: s, version, channels: (options.channels ?? "stable,beta").split(","),
-      notes: notesFor(fs.readFileSync(options.notes ?? path.join(ROOT, "docs", "WHATS-NEW.md"), "utf8"), version),
-      schema: Number(options.schema), minVersion: options["min-version"] ?? "0.5.0", minSystem: Number(options["min-system"] ?? 17763),
+      key: await keysFrom(options, "release", s), source: s, platform, version, channels: (options.channels ?? "stable,beta").split(","),
+      notes: notesFor(fs.readFileSync(options.notes ?? path.join(ROOT, "docs", mac ? "MAC-WHATS-NEW.md" : "WHATS-NEW.md"), "utf8"), version),
+      schema: Number(options.schema), minVersion: options["min-version"] ?? (mac ? "0.7.0" : "0.5.0"), minSystem: Number(options["min-system"] ?? (mac ? 1200 : 17763)),
     });
     console.log(`Signed: Walia ${r.version} for ${r.channels.join(" and ")}. Nobody is offered it yet: "point" does that.`);
   } else if (command === "point") {
     const [tree, channel, version] = args;
     const s = source();
-    until(channel, version, pointChannel(tree, channel, version, { key: await keysFrom(options, "freshness", s), source: s, days }));
+    until(channel, version, pointChannel(tree, channel, version, { key: await keysFrom(options, "freshness", s), source: s, platform, days }));
   } else if (command === "offer") {
     const [tree, version, channels] = args;
     const s = source();
-    const found = await offer(tree, version, (channels ?? "").split(",").filter(Boolean), { key: await keysFrom(options, "freshness", s), source: s, days, back: options.back });
+    const found = await offer(tree, version, (channels ?? "").split(",").filter(Boolean), { key: await keysFrom(options, "freshness", s), source: s, platform, days, back: options.back });
     for (const [channel, f] of Object.entries(found)) until(channel, f.release.version, f.freshness);
   } else if (command === "refresh") {
     const s = source();
-    const said = refreshTree(args[0], { key: await keysFrom(options, "freshness", s), source: s, days, evenExpired: options["even-expired"] });
+    const said = refreshTree(args[0], { key: await keysFrom(options, "freshness", s), source: s, platform, days, evenExpired: options["even-expired"] });
     if (!Object.keys(said).length) refuse("There is no feed here.");
     for (const [channel, f] of Object.entries(said)) until(channel, f.version, f);
   } else if (command === "fetch") {
     const [address, tree] = args;
     if (!tree) refuse("Name the address and a new folder.");
-    const any = await fetchTree(address, tree, { source: source(), more: options.with ?? null, known: options.known ?? null, evenExpired: options["even-expired"] });
+    const any = await fetchTree(address, tree, { platform, source: source(), more: options.with ?? null, known: options.known ?? null, evenExpired: options["even-expired"] });
     console.log(any ? `What is offered at ${address} is in ${tree}.` : `Nothing is offered at ${address} yet.`);
   } else if (command === "built-with") {
     // A program that trusts other keys than this checkout would refuse what is signed now.
@@ -650,9 +667,9 @@ async function main([command, ...rest]) {
     await leadsTo(args[0], args[1]);
     console.log(`${args[0]} leads to the releases of ${args[1]}.`);
   } else if (command === "unchanged") {
-    await unchanged(args[0], args[1]);
+    await unchanged(args[0], args[1], { platform });
   } else if (command === "check") {
-    for (const [channel, f] of Object.entries(await check(args[0], { source: source(), like: options.like ?? null }))) {
+    for (const [channel, f] of Object.entries(await check(args[0], { platform, source: source(), like: options.like ?? null }))) {
       console.log(`${channel}: Walia ${f.release.version}, ${f.release.packages.length} packages are there and are the signed ones, until ${new Date(f.freshness.expiresAt).toISOString()}`);
     }
   } else refuse("Commands: keys, key, job-key, release, point, offer, refresh, check, fetch, unchanged, leads-to, built-with. The head of this file has them in full.");
