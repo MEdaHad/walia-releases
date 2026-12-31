@@ -7,8 +7,8 @@ permissions:
   contents: write
 jobs:
   package:
-    if: github.repository == 'MEdaHad/walia-releases' && github.event.before == '3eeda97df14ffbbdeb49160eff2a9b61852a08fb'
-    runs-on: macos-15
+    if: github.repository == 'MEdaHad/walia-releases' && github.event.before == '87f133bcf9f413f2a07f34fe32097ef7d51affe6'
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - name: Wrap the verified universal app in a script-free Apple installer
@@ -52,6 +52,10 @@ jobs:
           api=repos/MEdaHad/walia-releases/releases/504473009
           gh api "$api" | jq -e '.tag_name=="v0.7.0" and .prerelease and (.draft|not) and any(.assets[]; .name=="Walia-0.7.0-macOS-universal.zip" and .digest=="sha256:17d0899de2a085db84984ca057021c241c241199cb0872bc6efbaeed071c1d84")' >/dev/null
           shasum -a 256 "$pkg"
+          if gh api "$api" | jq -e --arg pkg "$pkg" 'any(.assets[]; .name==$pkg)' >/dev/null; then
+            echo "A previously tested installer is already attached. Leaving it intact."
+            exit 0
+          fi
           gh release upload v0.7.0 "$pkg"
           curl -fsSL --retry 3 "https://github.com/MEdaHad/walia-releases/releases/download/v0.7.0/$pkg" -o public.pkg
           cmp "$pkg" public.pkg
