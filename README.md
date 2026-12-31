@@ -6,13 +6,15 @@
 
 ## Downloads
 
-| Platform | Availability |
-| --- | --- |
-| Windows 0.5.1 | [Check Windows downloads](https://walia.run/downloads) · Setup (recommended), MSI or portable ZIP |
-| macOS 0.7.0 (preview) | [Download the Mac preview](https://github.com/MEdaHad/walia-releases/releases/tag/v0.7.0) · one ZIP for macOS 12 or later. Not notarized by Apple, and never run on an Intel Mac |
-| Linux | Coming soon |
+Choose your system. Each link downloads one installer.
 
-**[Open GitHub Releases](https://github.com/MEdaHad/walia-releases/releases)** and look under **Assets**. If a file is missing, it hasn’t been published yet. Before opening a file, compare its SHA-256 with the value in the notes of the same release. Walia 0.5.1 and later for Windows checks for updates by itself and installs one only when you choose to. From an earlier version, install 0.5.1 manually once.
+| System | Download | Before installing |
+| --- | --- | --- |
+| Windows 0.5.1 | [Windows Setup (.exe)](https://github.com/MEdaHad/walia-releases/releases/download/v0.5.1/Walia-0.5.1-x64-setup.exe) | Windows 10 or 11, x64. Unsigned. |
+| macOS 0.7.0 preview | [Mac installer (.pkg)](https://github.com/MEdaHad/walia-releases/releases/download/v0.7.0/Walia-0.7.0-macOS-universal.pkg) | macOS 12 or later. Unsigned and not notarized. Tested on Apple silicon only. |
+| Ubuntu 0.6.0 preview | [Ubuntu package (.deb)](https://github.com/MEdaHad/walia-releases/releases/download/v0.6.0/Walia_0.6.0_amd64.deb) | Ubuntu 26.04, amd64, Wayland. Unsigned. Install manually and check dictated text for missing words. |
+
+[Checksums and installation instructions](https://walia.run/downloads) · [Release notes](https://walia.run/changelog)
 
 ![Walia’s Chief view showing a plan in progress](https://walia.run/media/screenshots/windows/chief-plan-running-light.webp)
 
@@ -35,9 +37,9 @@ Walia works with the agents you install and sign in to, including Claude Code an
 Quit Walia and back up your workspace before upgrading. Use the same installer type as your previous installation.
 
 - **Windows 10 or 11, x64** — Open the Setup EXE, choose **Install**, then **Launch Walia**. The MSI installs for all users and requires administrator access. For portable use, extract the ZIP and open `Start Walia.cmd`. Windows may warn about or block the unsigned installer. Keep system protections enabled.
-- **Linux** — For Ubuntu 26.04 LTS on amd64 with Wayland, download the DEB and its checksum file together. Run `sha256sum --check SHA256SUMS` in that folder, then `sudo apt install ./Walia_X.Y.Z_amd64.deb` with the actual filename. Open Walia from Applications.
-- **macOS** — For macOS 12 or later, verify the universal ZIP with its accompanying checksum, quit Walia, unzip and drag **Walia.app** to Applications. Apple has not notarized this preview, so macOS stops the first opening. If you trust the download, allow it under System Settings, Privacy & Security, with **Open Anyway**, and keep system protections enabled. It was tested on Apple silicon. The Intel part has never been run on an Intel Mac.
+- **macOS** — Open the PKG and follow the Installer steps. Start Walia from Applications. macOS may block the installer or first launch. Check the SHA-256 and source first. Keep system protections enabled. The universal build includes Intel code, which has not been run on an Intel Mac.
+- **Ubuntu** — In the download folder, compare `sha256sum Walia_0.6.0_amd64.deb` with the [published checksum](https://github.com/MEdaHad/walia-releases/releases/tag/v0.6.0). If they match, run `sudo apt install ./Walia_0.6.0_amd64.deb` and open Walia from Applications. Ubuntu updates are manual. Review the preview limits before using dictation.
 
-Use the installer listed under **Assets** for your operating system. GitHub’s automatically generated source archives contain the download page files only.
+Windows and Mac check for updates automatically. The additional files on GitHub support updates, verification and documentation. You only need the installer for your system.
 
 Questions? [contact@walia.run](mailto:contact@walia.run)

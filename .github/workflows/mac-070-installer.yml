@@ -59,3 +59,66 @@ jobs:
           gh release upload v0.7.0 "$pkg"
           curl -fsSL --retry 3 "https://github.com/MEdaHad/walia-releases/releases/download/v0.7.0/$pkg" -o public.pkg
           cmp "$pkg" public.pkg
+  installer-notes:
+    if: github.repository == 'MEdaHad/walia-releases' && github.event.before == 'd03cacba0c35130b3e21c5249cd18caf1504a569'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Point Mac preview users directly to the tested PKG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: MEdaHad/walia-releases
+        run: |
+          set -euo pipefail
+          api=repos/MEdaHad/walia-releases/releases/504473009
+          gh api "$api" | jq -e '.tag_name=="v0.7.0" and .prerelease and (.draft|not) and .updated_at=="2026-12-31T19:05:13Z" and any(.assets[]; .name=="Walia-0.7.0-macOS-universal.pkg" and .digest=="sha256:f73a4b46b65e567a61a11b81fd2fb913d9907e8bd45914128d83c2a14b85ca2f")' >/dev/null
+          cat > notes.md <<'WALIA_NOTES'
+          [**Download the Mac installer (.pkg)**](https://github.com/MEdaHad/walia-releases/releases/download/v0.7.0/Walia-0.7.0-macOS-universal.pkg)
+          
+          Only the PKG is needed. The installer is unsigned and Apple has not notarized this preview. macOS may block installation or first launch. Requires macOS 12 or later. Tested on Apple silicon only. The Intel build is included but has never been run on Intel hardware.
+          
+          ## Install
+          
+          1. Quit Walia. If upgrading, back up your workspace first.
+          2. Download the PKG. In Terminal, run `shasum -a 256 Walia-0.7.0-macOS-universal.pkg` in your download folder and compare the result with the SHA-256 below.
+          3. If the checksum matches, open the PKG and follow the Installer steps. Open Walia from Applications. Keep macOS protections enabled.
+          
+          The ZIP remains available for Walia’s automatic updater. You do not need it for a manual installation.
+          
+          ## New
+          
+          - **Walia updates itself.** It looks after a start and about once a day, shows what is new, and downloads only when you
+            say so. Restart and install asks about running sessions and unsaved work first. A version that does not start gives
+            its place back to the one you had. There is a Beta channel for those who want it.
+          - **A GitHub account for each project.** Connect several accounts, bring a repository in, and see before every push and
+            pull request in whose name it happens. The sign-ins stay with GitHub's own client and the macOS Keychain.
+          - **Verification loops.** Work is checked with your own commands and reviewers, corrected and checked again, up to the
+            limits you set. The record shows what was run and what was not.
+          - **The newest models.** Claude Opus 5.6, Claude Sonnet 5.6 and GPT-6.3 Astra are in the lists.
+          - **⌘V pastes into the Phone pane** again, and ⌘, opens the settings.
+          
+          ## Coming from 0.6.0
+          
+          Version 0.6.0 cannot update itself, so this step is by hand, once. Your workspace stays where it is. The first start
+          writes a copy of it into its `backups` folder and then brings it to the new form. Keep any earlier data folder: profiles
+          from before 0.6.0 still use it. Make a copy of the whole data folder first, with Walia closed.
+          
+          **Going back.** Use 0.6.0 only with the copy you made before. It refuses a workspace that 0.7.0 has opened, and changes nothing in it.
+          
+          ## Good to know
+          
+          - Dictation was tested with recorded speech, and not yet with a real microphone.
+          - Walia can only update itself where you may write, such as Applications as an administrator. Elsewhere it says so.
+          - The parts Walia is made of, with their licences, are in `THIRD-PARTY-NOTICES-macos.txt` and inside the app.
+          - [Installation help](https://walia.run/docs/installation#other-systems) covers the PKG. The separate ZIP guide applies to the original archive.
+          - Walia works with the coding agents you install and sign in to yourself. Their terms and costs apply.
+          
+          ## Installer SHA-256
+          
+          ```
+          f73a4b46b65e567a61a11b81fd2fb913d9907e8bd45914128d83c2a14b85ca2f  Walia-0.7.0-macOS-universal.pkg
+          ```
+          
+          Questions? contact@walia.run
+          WALIA_NOTES
+          gh api -X PATCH "$api" -F body=@notes.md --jq '[.tag_name,.prerelease,.html_url]'
