@@ -1,0 +1,64 @@
+name: Publish the approved Ubuntu 0.6.0 preview
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ubuntu-060-preview.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'MEdaHad/walia-releases' && github.event.before == '7b3a7c81971c1adde79447d6d554abbdab501291'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify draft, replace only two documents, publish as pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: MEdaHad/walia-releases
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO/releases"
+          release="$api/503239301"
+          verify_draft() {
+            gh api "$release" > draft.json
+            jq -e '.draft and .prerelease and .tag_name=="v0.6.0" and .name=="Walia 0.6.0 for Ubuntu (preview)" and (.body | contains("This preview is unsigned")) and (.body | contains("Dictation may lose sound")) and (.assets | length == 5)' draft.json >/dev/null
+          }
+          verify_draft
+          jq -e 'any(.assets[]; .id == 968722236 and .name == "INSTALL.md" and .digest == "sha256:a0b8e5b2f2de21ac892202e94d92fc4487e1cf314da673f88586c563cbd0a962") and any(.assets[]; .id == 968722240 and .name == "LINUX-WHATS-NEW.md" and .digest == "sha256:dbed87ffdffdeac7b9643ece6743fd9cff25cf4b9955940433ac0cad1c264495") and any(.assets[]; .id == 974965912 and .name == "SHA256SUMS.txt" and .digest == "sha256:47c90f7b820453e2435f4ce9637979240f51acdd4a85be4a9ddffa2ce192d220") and any(.assets[]; .id == 968722234 and .name == "THIRD-PARTY-NOTICES-linux.txt" and .digest == "sha256:ddead3bb8039baec1bcf62f7afa2e1027eea24d88af592e0a23d1ca9fdb08f4e") and any(.assets[]; .id == 974965962 and .name == "Walia_0.6.0_amd64.deb" and .digest == "sha256:d25244977bad23438b952770643824ea6b4705ac837a0a7a8a0e91c47a0a9b46")' draft.json >/dev/null
+          mkdir checked
+          cd checked
+          echo 'IyBXYWxpYSAwLjYuMCBmb3IgVWJ1bnR1IDI2LjA0IGFtZDY0LCBwcmV2aWV3CgojIyBLbm93biBsaW1pdHMKCi0gTm90IHRlc3RlZCBvbiBhIHBoeXNpY2FsIFBDLiBHcmFwaGljcywgc291bmQsIG1pY3JvcGhvbmUgYW5kIHN1c3BlbmQgbWF5IGJlaGF2ZSBkaWZmZXJlbnRseSBvbiB5b3Vycy4KLSBEaWN0YXRpb24gbWF5IGxvc2UgcGFydCBvZiB3aGF0IHlvdSBzYXkgd2l0aG91dCBzaG93aW5nIGFuIGVycm9yLiBUaGlzIGhhcHBlbmVkIGluIGZvdXIgb2YgZm91ciByZWNvcmRpbmdzIG9uIGFuIGVtdWxhdGVkIFBDIHdpdGggaXRzIGRlc2t0b3AgcnVubmluZywgYW5kIGluIG5vbmUgb2YgdGhyZWUgd2l0aCB0aGUgZGVza3RvcCBzdG9wcGVkLiBUaGUgY2F1c2UgaXMgbm90IGtub3duLiBTcGVlY2ggcmVjb2duaXRpb24gd2FzIG5vdCB0ZXN0ZWQgb24gVWJ1bnR1LiBSZWFkIGEgZGljdGF0ZWQgdGV4dCBiZWZvcmUgeW91IHNlbmQgaXQuCi0gU3VzcGVuZCB3YXMgdHJpZWQgb25seSBvbiBhbiBlbXVsYXRlZCBQQy4gV2FsaWEga2VwdCBydW5uaW5nLCBidXQgdGhlIHNjcmVlbiBzdGF5ZWQgYmxhbmsgb25jZSB3aXRoIG9uZSBvZiB0d28gZW11bGF0ZWQgZ3JhcGhpY3MgY2FyZHMuIFNhdmUgeW91ciB3b3JrIGZpcnN0LgotIEluc3RhbGxhdGlvbiB0aHJvdWdoIEFwcCBDZW50ZXIsIGEgdGFzayB3aXRoIGEgc2lnbmVkLWluIGFnZW50LCBhbmQgdHdvIHJlYWwgR2l0SHViIGFjY291bnRzIHRvZ2V0aGVyIHdlcmUgbm90IHRlc3RlZC4KCiMjIEluc3RhbGwgb3IgdXBncmFkZQoKVXNlIGFuIFVidW50dSAyNi4wNCBhbWQ2NCBXYXlsYW5kIGRlc2t0b3Agd2l0aCBhbiB1bmxvY2tlZCBTZWNyZXQgU2VydmljZSBrZXlyaW5nLiBEb3dubG9hZCB0aGUgREVCLCBTSEEyNTZTVU1TLnR4dCBhbmQgdGhlIGFjY29tcGFueWluZyBmaWxlcyBmcm9tIHRoZSBzYW1lIHJlbGVhc2UuIFZlcmlmeSB0aGUgZXhwZWN0ZWQgaGFzaCBpbmRlcGVuZGVudGx5LiBBIGNoZWNrc3VtIGFsb25lIGNhbm5vdCBhdXRoZW50aWNhdGUgYSBwdWJsaXNoZXIuCgoxLiBTYXZlIGRyYWZ0cywgZmluaXNoIHJ1bm5pbmcgdGFza3MgYW5kIHF1aXQgV2FsaWEgY29tcGxldGVseSwgaW5jbHVkaW5nIHRoZSB0cmF5LgoyLiBLZWVwIGEgY2xvc2VkIGJhY2t1cCBvZiB0aGUgKip3aG9sZSoqIHdvcmtzcGFjZSwgaW5jbHVkaW5nIGNoZWNrcG9pbnQgb2JqZWN0cy4gSW5jbHVkZSBhbnkgY3VzdG9tIGRhdGEgcm9vdC4gS2VlcCB0aGUgc2FtZSBkZXNrdG9wIHVzZXIsIGtleXJpbmcgYW5kIG9mZmljaWFsIGNsaWVudCBwcm9maWxlcy4KMy4gSW4gYSB0ZXJtaW5hbCBpbiB0aGUgZG93bmxvYWQgZm9sZGVyLCBydW4gdGhlIGZvbGxvd2luZyBjb21tYW5kcy4KCmBgYHNoCnNoYTI1NnN1bSAtLWNoZWNrIFNIQTI1NlNVTVMudHh0ICYmIHN1ZG8gYXB0IGluc3RhbGwgLi9XYWxpYV8wLjYuMF9hbWQ2NC5kZWIKd2FsaWEgLS1idWlsZC1pbmZvCmBgYAoKTGF1bmNoIFdhbGlhIGZyb20gQXBwbGljYXRpb25zLiBPbiBWaXJ0dWFsQm94LCB0cnkgYFdFQktJVF9ESVNBQkxFX0RNQUJVRl9SRU5ERVJFUj0xIHdhbGlhYCBmb3IgYSBibGFuayB3aW5kb3cuIE9uIGEgZmlyc3QgdXBncmFkZSBmcm9tIDAuNS4wLCBXYWxpYSBjb3BpZXMgdGhlIGVhcmxpZXIgd29ya3NwYWNlIGJlZm9yZSBtaWdyYXRpb24uIFJldGFpbiB0aGUgb3JpZ2luYWwsIGJhY2t1cCBhbmQgaW1wb3J0IHJlY2VpcHQuIENoZWNrIHByb2plY3RzLCBoaXN0b3J5LCBzZXR0aW5ncyBhbmQgbGlua2VkIGFjY291bnRzLiBJZiB0d28gcm9vdHMgY29uZmxpY3QsIHN0b3AgYW5kIGluc3BlY3QgdGhlIGRpYWdub3N0aWNzIGJlZm9yZSBjaGFuZ2luZyBlaXRoZXIgb25lLgoKIyMgRnV0dXJlIHVwZGF0ZXMKCkluICoqU2V0dGluZ3Mg4oaSIEdlbmVyYWwg4oaSIFVwZGF0ZXMqKiwgY2hvb3NlIFN0YWJsZSBvciBCZXRhIGFuZCB1c2UgKipDaGVjayBmb3IgdXBkYXRlcyoqIGF0IGFueSB0aW1lLiBBdXRvbWF0aWMgY2hlY2tzIHJ1biBhZnRlciBzdGFydHVwIGFuZCByb3VnaGx5IGRhaWx5LCB3aXRoIGJhY2tvZmYgYWZ0ZXIgZmFpbHVyZXMuIFRoZSB0aXRsZSBiYXIgc2hvd3MgYW4gb2ZmZXIuIFJlYWQgdGhlIG5vdGVzLCBwb3N0cG9uZSBpdCBvciBjaG9vc2UgKipEb3dubG9hZCBERUIqKi4gV2FsaWEgY2hlY2tzIHRoZSByZWxlYXNlIGFuZCBmcmVzaG5lc3Mgc2lnbmF0dXJlcywgcGxhdGZvcm0sIHZlcnNpb24sIGZpbGUgc2l6ZSBhbmQgZGlnZXN0LiAqKlNob3cgdmVyaWZpZWQgREVCKiogY2hlY2tzIHRoZSBmaWxlIGFnYWluIGFuZCBzZWxlY3RzIGl0IGluIEZpbGVzLiBTYXZlIHlvdXIgd29yayBhbmQgcXVpdCBXYWxpYS4gT3BlbiB0aGF0IHBhY2thZ2UgaW4gVWJ1bnR1IEFwcCBDZW50ZXIsIG9yIGluc3RhbGwgaXQgd2l0aCBgc3VkbyBhcHQgaW5zdGFsbCAuL2AgYW5kIGl0cyBuYW1lLCB0aGVuIHJlb3BlbiBXYWxpYS4gVWJ1bnR1IG1hbmFnZXMgcGVybWlzc2lvbnMgYW5kIHBhY2thZ2UgcmVwbGFjZW1lbnQuIFdhbGlhIG5ldmVyIHJ1bnMgYSBXaW5kb3dzIGluc3RhbGxlciBvbiBMaW51eC4KCklmIHRoZSBjaGVjayBmYWlscyBvciBhIHBhY2thZ2UgY2hhbmdlcywgc3RheSBvbiB0aGUgY3VycmVudCB2ZXJzaW9uIGFuZCBjaGVjayBhZ2FpbiBsYXRlci4KCiMjIFJlY292ZXJ5IGFuZCByZW1vdmFsCgpJZiBpbnN0YWxsYXRpb24gd2FzIGludGVycnVwdGVkLCBmaW5pc2ggdGhlIHBhY2thZ2UgdHJhbnNhY3Rpb24gaW4gVWJ1bnR1IGJlZm9yZSBvcGVuaW5nIFdhbGlhLiBJZiB3b3Jrc3BhY2UgaW1wb3J0IHN0b3BwZWQsIHByZXNlcnZlIGJvdGggcm9vdHMgYW5kIHJldHJ5IHdpdGggdGhlIHNhbWUgYnVpbGQuIE5ldmVyIHJ1biAwLjUuMCBvbiBhIGN1cnJlbnQgZGF0YWJhc2UuIEZvciByb2xsYmFjaywgdXNlIHRoZSBjb3JyZXNwb25kaW5nIGNsb3NlZCBiYWNrdXAgaW4gYSBzZXBhcmF0ZSBwcm9maWxlIHdpdGggdGhlIG1hdGNoaW5nIG9sZGVyIHBhY2thZ2UuIFJlc29sdmUgcGVuZGluZyByZW1vdGUgd3JpdGVzIGJlZm9yZSByZWNvdmVyeS4gS2VlcCBhbGwgb3JpZ2luYWwgZGF0YS4gUmVtb3ZpbmcgdGhlIGFwcCB3aXRoIGBzdWRvIGFwdCByZW1vdmUgd2FsaWFgIGxlYXZlcyB1c2VyIGRhdGEgaW4gcGxhY2UuCgpUaGUgREVCIGl0c2VsZiBjYXJyaWVzIG5vIHNpZ25hdHVyZS4gV2FsaWEncyB1cGRhdGUgY2hlY2sgdmVyaWZpZXMgYSBzZXBhcmF0ZSBzaWduZWQgcmVsZWFzZSBzdGF0ZW1lbnQuIFRoZSBwYWNrYWdlIGluY2x1ZGVzIHRoZSB0aGlyZC1wYXJ0eSBub3RpY2VzIGFuZCByZWxlYXNlIG5vdGVzIHVuZGVyIGAvdXNyL3NoYXJlL2RvYy93YWxpYS9gLiBUaGUgYnVuZGxlZCBnZW5lcmFsIGd1aWRlcyBpbmNsdWRlIFdpbmRvd3Mtc3BlY2lmaWMgaW5zdHJ1Y3Rpb25zLgo=' | base64 -d > INSTALL.md
+          echo 'ZDI1MjQ0OTc3YmFkMjM0MzhiOTUyNzcwNjQzODI0ZWE2YjQ3MDVhYzgzN2EwYTdhOGEwZTkxYzQ3YTBhOWI0NiAgV2FsaWFfMC42LjBfYW1kNjQuZGViCjU1OGRkYWVhZTk1NGU1NTc0ZWVkNDhiMGM3NWE4NGRhOGQxNDhmODg3ZTdlODExOWQ5ZjA4YWE4NDVmYzkwN2YgIElOU1RBTEwubWQKZGJlZDg3ZmZkZmZkZWFjN2I5NjQzZWNlNjc0M2ZkOWNmZjI1Y2Y0Yjk5NTU5NDA0MzNhYzBjYWQxYzI2NDQ5NSAgTElOVVgtV0hBVFMtTkVXLm1kCmRkZWFkM2JiODAzOWJhZWMxYmNmNjJmN2FmYTJlMTAyN2VlYTI0ZDg4YWY1OTJlMGEyM2QxY2E5ZmRiMDhmNGUgIFRISVJELVBBUlRZLU5PVElDRVMtbGludXgudHh0Cg==' | base64 -d > SHA256SUMS.txt
+          echo '05d4a917855f10d2f88081b4e95b71f5bfb5f4d8e758d654a7b41fc3c7f452f6  SHA256SUMS.txt' | sha256sum -c -
+          fetch_asset() {
+            gh api -H 'Accept: application/octet-stream' "$api/assets/$1" > "$2"
+          }
+          fetch_asset 974965962 Walia_0.6.0_amd64.deb
+          fetch_asset 968722240 LINUX-WHATS-NEW.md
+          fetch_asset 968722234 THIRD-PARTY-NOTICES-linux.txt
+          sha256sum -c SHA256SUMS.txt
+          cp INSTALL.md staged-INSTALL.md
+          cp SHA256SUMS.txt staged-SHA256SUMS.txt
+          gh release upload v0.6.0 staged-INSTALL.md staged-SHA256SUMS.txt
+          gh api "$release" > staged.json
+          for file in INSTALL.md SHA256SUMS.txt; do
+            id=$(jq -er --arg name "staged-$file" '.assets[] | select(.name==$name) | .id' staged.json)
+            fetch_asset "$id" "check-$file"
+            cmp "$file" "check-$file"
+          done
+          replace_doc() {
+            local file=$1 old=$2 id
+            id=$(jq -er --arg name "staged-$file" '.assets[] | select(.name==$name) | .id' staged.json)
+            gh api "$release" | jq -e '.draft and .prerelease and .tag_name=="v0.6.0"' >/dev/null
+            gh api -X DELETE "$api/assets/$old"
+            gh api -X PATCH "$api/assets/$id" -f name="$file" --silent
+          }
+          replace_doc INSTALL.md 968722236
+          replace_doc SHA256SUMS.txt 974965912
+          verify_draft
+          for file in INSTALL.md SHA256SUMS.txt LINUX-WHATS-NEW.md THIRD-PARTY-NOTICES-linux.txt Walia_0.6.0_amd64.deb; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg hash "$digest" --arg name "$file" 'any(.assets[]; .name==$name and .digest==$hash and .state=="uploaded")' draft.json >/dev/null
+          done
+          jq -e 'any(.assets[]; .id==974965962)' draft.json >/dev/null
+          gh api -X PATCH "$release" -F draft=false -F prerelease=true -f make_latest=false --jq '[.tag_name,.draft,.prerelease,.html_url]'
